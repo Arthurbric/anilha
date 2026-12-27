@@ -59,6 +59,18 @@ export function feelBars(rows) {
   }).join('')}</div>`;
 }
 
+/** Colunas com o peso de cada série, na cor da sensação. */
+export function setBars(sets) {
+  const max = Math.max(...sets.map((s) => s.kg), 1);
+  return `<div class="setbars">${sets.map((s, i) => `<button data-act="tip" data-tip="Série ${i + 1}: ${fmt(s.kg)} kg, ${fmt(s.reps)} repetições, ${FEEL[s.feel]?.label.toLowerCase()}" aria-label="Série ${i + 1}: ${fmt(s.kg)} kg, ${fmt(s.reps)} repetições, ${FEEL[s.feel]?.label.toLowerCase()}"><b>${fmt(s.kg)}</b><i class="sw ${esc(s.feel)}" style="height:${Math.max(6, (s.kg / max) * 56)}px"></i></button>`).join('')}</div>`;
+}
+
+/** Colunas simples; a coluna on é o destaque e a única com valor escrito. */
+export function columns(rows) {
+  const max = Math.max(...rows.map((r) => r.y), 1);
+  return `<div class="cols">${rows.map((r) => `<button class="${r.on ? 'on' : ''}" data-act="tip" data-tip="${esc(r.tip)}" aria-label="${esc(r.tip)}"><b>${r.on ? fmt(r.y, 0) : ''}</b><i style="height:${Math.max(3, (r.y / max) * 110)}px"></i><small>${esc(r.label)}</small></button>`).join('')}</div>`;
+}
+
 export const legend = () => `<ul class="legend">${Object.entries(FEEL).map(([k, f]) => `<li><i class="sw ${k}"></i>${f.label}</li>`).join('')}</ul>`;
 
 export function table(head, rows) {

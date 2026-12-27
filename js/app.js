@@ -2,9 +2,10 @@ import { EXERCISES, CARDIO } from './programs.js';
 import { SETS, WARM, RAMP, REST, FEEL, fmt, roundTo, nextSet, workingWeight, options, topKg, volume, estimateMinutes } from './coach.js';
 import * as db from './store.js';
 import * as cloud from './sync.js';
-import { esc, line, spark, feelBars, legend, table, bindCharts } from './charts.js';
+import { esc, line, spark, setBars, columns, feelBars, legend, table, bindCharts } from './charts.js';
 import { figure, muscles, animate } from './figures.js';
 import { exerciseMap, monthMap, setsByMuscle, SCALE } from './bodymap.js';
+import { mascot, face, moodAt } from './mascot.js';
 import { stats, insights, reportText } from './report.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -17,7 +18,7 @@ const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 const SETNAME = ['Aquecendo', 'Quase lá', 'Pra valer', 'Pra valer', 'Última, pra valer'];
 const FEELS = Object.keys(FEEL);
 
-const ui = { day: null, form: null, exSel: null, fbMsg: null };
+const ui = { fills: [], justDone: null, cal: null, day: null, form: null, exSel: null, fbMsg: null };
 
 /* ---------- peças ---------- */
 
@@ -137,11 +138,36 @@ function logSet(feel) {
   saveD(d); navigator.vibrate?.(30); unlockAudio(); render();
 }
 
+/** Quanto de cada etapa já foi feito. Séries pesam mais que o aquecimento. */
+function sessionProgress(d) {
+  const parts = [{ w: 2, f: d.warm ? 1 : 0 }, ...d.ex.map((e) => ({ w: 5, f: e.closed && e.sets.length ? 1 : e.sets.length / SETS })), { w: 5, f: d.cardio.done ? 1 : 0 }];
+  const pct = Math.round((parts.reduce((t, p) => t + p.f * p.w, 0) / parts.reduce((t, p) => t + p.w, 0)) * 100);
+  return { parts, pct, steps: parts.filter((p) => p.f >= 1).length };
+}
+
+function progressBar(d) {
+  const { parts, pct, steps } = sessionProgress(d); const old = ui.fills.id === d.id ? ui.fills : { pct, parts: parts.map((p) => p.f) };
+  const word = pct >= 100 ? 'Tudo feito!' : pct >= 70 ? 'Falta pouco!' : pct >= 40 ? 'Já passou de boa parte' : pct > 0 ? 'Bom começo' : 'Vamos começar';
+  // Desenha com o valor antigo; paintProgress anima até o novo.
+  return `<div class="prog" role="progressbar" aria-label="Progresso do treino" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-valuetext="${pct}%, ${steps} de ${parts.length} etapas">
+    <div class="ptxt"><b>${pct}%</b><span>${word}</span><span>${steps} de ${parts.length} etapas</span></div>
+    <div class="ptrack">${parts.map((p, i) => `<span class="${p.f >= 1 ? 'full' : ''}" style="flex:${p.w}"><i style="transform:scaleX(${old.parts[i] ?? 0})" data-to="${p.f}"></i></span>`).join('')}<div class="pface" style="left:${old.pct}%" data-to="${pct}">${face(moodAt(pct))}</div></div></div>`;
+}
+
+function paintProgress(d) {
+  const box = $('.prog'); if (!box) return;
+  const { parts, pct } = sessionProgress(d); const grew = ui.fills.id === d.id && pct > ui.fills.pct;
+  ui.fills = { id: d.id, pct, parts: parts.map((p) => p.f) };
+  box.offsetWidth; // força o navegador a registrar o ponto de partida da animação
+  box.querySelectorAll('i').forEach((i) => { i.style.transform = `scaleX(${i.dataset.to})`; });
+  const f = $('.pface', box); f.style.left = `${pct}%`; if (grew) f.classList.add('hop');
+}
+
 function viewSession() {
   const d = D(); if (!d) { go('hoje'); return ''; }
   const day = dayOf(d); const cs = cardioStep(d);
   const chip = (i, label, done) => `<button data-act="goto" data-i="${i}" class="${d.step === i ? 'on' : ''} ${done ? 'ok' : ''}" ${d.step === i ? 'aria-current="step"' : ''}>${done ? '<span class="vh">feito: </span>' : ''}${label}</button>`;
-  const head = `<header class="shead"><button class="txt" data-act="leave">Sair</button><div><b>Treino ${esc(d.dayId)}</b><span id="elapsed"></span></div><button class="txt" data-act="goto" data-i="${cs + 1}">Terminar</button></header>
+  const head = `<header class="shead"><button class="txt" data-act="leave">Sair</button><div><b>Treino ${esc(d.dayId)}</b><span id="elapsed"></span></div><button class="txt" data-act="goto" data-i="${cs + 1}">Terminar</button></header>${progressBar(d)}
   <div class="steps" role="group" aria-label="Etapas do treino">${chip(0, 'Aquecer', d.warm)}${d.ex.map((e, i) => chip(i + 1, esc(EXERCISES[e.exId].name), exDone(e))).join('')}${chip(cs, 'Cardio', d.cardio.done)}${chip(cs + 1, 'Fim', false)}</div>`;
   let body;
   if (d.step === 0) body = viewWarm(d, day);
@@ -191,7 +217,9 @@ function viewNext(d, e, ex) {
   const { rec, opt, sel } = nextChoice(d, e);
   const names = { up: 'Subir', hold: 'Manter', down: 'Descer' };
   const custom = !Object.entries(opt).some(([a, kg]) => a === sel.action && kg === sel.kg);
-  return `<section class="card next"><h2>E na próxima vez?</h2><p class="why">${esc(rec.why)}</p>
+  const { steps, parts } = sessionProgress(d); const pesado = e.sets.filter((s) => s.feel === 'pesado').length >= 2;
+  return `<section class="card praise">${mascot(pesado ? 'foco' : 'feliz', pesado ? 'forca' : 'joinha')}<div><h2>${pesado ? 'Que garra!' : steps % 2 ? 'Mandou bem!' : 'Isso aí!'}</h2><p>${esc(ex.name)}: ${plural(e.sets.length, 'série', 'séries')}, ${fmt(e.sets.reduce((t, s) => t + s.kg * s.reps, 0) * (ex.mult || 1), 0)} kg movidos.</p><p class="mut">${steps} de ${parts.length} etapas feitas</p></div></section>
+  <section class="card next"><h2>E na próxima vez?</h2><p class="why">${esc(rec.why)}</p>
     <div class="opts" role="group" aria-label="Peso para a próxima vez">${['down', 'hold', 'up'].map((a) => `<button data-act="choose" data-a="${a}" data-kg="${opt[a]}" class="${sel.action === a && sel.kg === opt[a] ? 'on' : ''}" aria-pressed="${sel.action === a && sel.kg === opt[a]}"><small>${names[a]}</small><b>${fmt(opt[a])}<i> kg</i></b><em>${rec.action === a ? 'sugestão' : '&nbsp;'}</em></button>`).join('')}</div>
     <details ${custom ? 'open' : ''}><summary>Escolher outro peso</summary>${stepper('next', sel.kg, ex.step, ex.unit, 'Próxima vez (kg)')}</details>
     <button class="btn big" data-act="next-step">${d.step < d.ex.length ? `Próximo: ${esc(EXERCISES[d.ex[d.step].exId].name)}` : 'Ir para o cardio'}</button></section>`;
@@ -214,11 +242,12 @@ function viewCardio(d) {
 function viewFinish(d, day) {
   const made = d.ex.filter((e) => e.sets.length); const open = d.ex.filter((e) => !exDone(e));
   const sets = made.reduce((n, e) => n + e.sets.length, 0);
-  return `<section class="floor"><h1>Terminar treino</h1><p>${plural(sets, 'série feita', 'séries feitas')}${d.cardio.done ? ` e ${d.cardio.min} min de cardio` : ''}.</p></section>
+  const { pct } = sessionProgress(d);
+  return `<section class="floor side"><div><h1>${pct >= 100 ? 'Tudo feito!' : 'Terminar treino'}</h1><p>${plural(sets, 'série feita', 'séries feitas')}${d.cardio.done ? ` e ${d.cardio.min} min de cardio` : ''}.</p></div>${mascot(moodAt(Math.min(pct, 99)), 'forca')}</section>
   ${open.length ? `<section class="card"><h2>Ainda em aberto</h2><ul class="plain">${open.map((e) => `<li><button class="txt" data-act="goto" data-i="${d.ex.indexOf(e) + 1}">${esc(EXERCISES[e.exId].name)}</button> <span class="mut">${e.sets.length} de ${SETS} séries</span></li>`).join('')}</ul></section>` : ''}
   <section class="card"><label class="field">Como foi o treino?<textarea data-snote rows="3" maxlength="500" placeholder="Ex.: dormi mal, mas rendeu">${esc(d.note)}</textarea></label>
   <p class="mut">Antes de ir, alongue braços, peito e pernas por 2 ou 3 minutos.</p></section>
-  ${sets || d.cardio.done ? '<button class="btn big" data-act="finish">Salvar treino</button>' : '<p class="mut">Faça pelo menos uma série ou o cardio para salvar.</p>'}
+  ${sets || d.cardio.done ? '<button class="btn big" data-act="finish">Terminar e salvar</button>' : '<p class="mut">Faça pelo menos uma série ou o cardio para salvar.</p>'}
   <button class="btn ghost" data-act="discard">Descartar este treino</button>`;
 }
 
@@ -234,13 +263,13 @@ function finish() {
     cardio: d.cardio.done ? { type: d.cardio.type, min: d.cardio.min } : null, note: d.note.trim(),
   });
   if (!ok) { toast('Não consegui gravar. O treino continua aberto: libere espaço e tente de novo.'); return; }
-  db.saveDraft(null); ui.day = null; go(`resumo/${d.id}`); confetti();
+  db.saveDraft(null); ui.day = null; ui.fills = []; ui.justDone = d.id; cheer(); go(`resumo/${d.id}`); confetti();
 }
 
 /* ---------- telas ---------- */
 
 function viewWelcome() {
-  return `<section class="floor hello"><h1>Anilha</h1><p>Seu treino de braços, com memória. Ele guarda cada peso e sugere o próximo.</p>${barbell(FEELS.concat('leve').map((feel, i) => ({ kg: [6, 8, 10, 11, 12][i], reps: 12, feel: ['leve', 'bom', 'bom', 'otimo', 'pesado'][i] })), [], -1, false)}</section>
+  return `<section class="floor hello"><div class="side"><div><h1>Anilha</h1><p>Oi! Eu guardo cada peso que você faz e sugiro o próximo.</p></div>${mascot('feliz', 'oi')}</div>${barbell(FEELS.concat('leve').map((feel, i) => ({ kg: [6, 8, 10, 11, 12][i], reps: 12, feel: ['leve', 'bom', 'bom', 'otimo', 'pesado'][i] })), [], -1, false)}</section>
   <form class="card" data-form="welcome"><h2>Para começar</h2>
     <label class="field">Como quer ser chamado? (opcional)<input name="name" maxlength="40" autocomplete="given-name"></label>
     <div class="two"><label class="field">Altura (cm)<input name="height" inputmode="decimal" required placeholder="cm"></label>
@@ -268,28 +297,60 @@ function viewHome() {
     <div class="month" role="img" aria-label="${pr.main.length} de ${pr.total} treinos do mês">${Array.from({ length: pr.total }, (_, i) => `<i class="${i < pr.main.length ? 'in' : ''}"></i>`).join('')}</div>
     <p class="mut">${Math.min(pr.main.length, pr.total)} de ${pr.total} treinos do mês na barra</p></section>
   ${newer ? `<section class="card"><h2>Treino novo: ${esc(newer.name)}</h2><p>${esc(newer.goal)}</p><button class="btn" data-act="use-program" data-id="${newer.id}">Usar este treino</button></section>`
-    : pr.done ? '<section class="card"><h2>Seu mês fechou</h2><p>Veja o que evoluiu e copie o relatório para pedir o próximo treino. Até lá, pode repetir a semana 4.</p><button class="btn" data-act="nav" data-to="progresso">Ver fechamento</button></section>' : ''}
+    : pr.done ? `<section class="card praise">${mascot('joinha', 'joinha')}<div><h2>Seu mês fechou</h2><p>Veja o que evoluiu e copie o relatório para pedir o próximo treino. Até lá, pode repetir a semana 4.</p><button class="btn" data-act="nav" data-to="progresso">Ver fechamento</button></div></section>` : ''}
   <div class="seg3" role="group" aria-label="Escolher treino">${prog.days.map((x) => `<button data-act="pick-day" data-day="${x.id}" class="${x.id === day.id ? 'on' : ''}" aria-pressed="${x.id === day.id}">${x.main ? `Treino ${x.id}` : 'Bônus'}${x.id === pr.next.id ? '<small>próximo</small>' : `<small>${x.main ? '&nbsp;' : 'se sobrar gás'}</small>`}</button>`).join('')}</div>
   <section class="card"><ul class="exlist">${day.slots.map(([id]) => {
     const ex = EXERCISES[id]; const p = db.planFor(id);
     return `<li>${thumb(id)}<div class="grow"><b>${esc(ex.name)}</b><small>${esc(ex.muscle)}</small></div><div class="kg"><b>${fmt(p.kg)} kg</b><small>${p.first ? '1ª vez' : arrows[p.next?.action] || ''}</small></div></li>`;
   }).join('')}<li><span class="thumb">${figure('Bicicleta', { crop: true, t: 0.15 })}</span><div class="grow"><b>Cardio</b><small>Leve, no fim</small></div><div class="kg"><b>${week.cardio + (day.cardioExtra || 0)} min</b></div></li></ul></section>
-  ${weighCard()}`;
+  ${weighCard()}
+  ${lastCard()}`;
 }
 
+const longDay = (t) => { const s = new Date(t).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }); return s[0].toUpperCase() + s.slice(1); };
+const vol = (s) => volume(s.exercises, EXERCISES);
+const mins = (s) => Math.max(1, Math.round((s.finishedAt - s.startedAt) / 6e4));
+
+/** Linha de um treino salvo, que abre o painel do dia. */
+const dayRow = (s) => `<button class="dayrow" data-act="nav" data-to="resumo/${esc(s.id)}"><span class="date"><b>${new Date(s.startedAt).getDate()}</b><small>${new Date(s.startedAt).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</small></span>
+  <span class="grow"><b>Treino ${esc(s.dayId)}</b><small>${fmt(vol(s), 0)} kg · ${plural(s.exercises.reduce((n, e) => n + e.sets.length, 0), 'série', 'séries')} · ${mins(s)} min</small></span><span class="go" aria-hidden="true">›</span></button>`;
+
+function lastCard() {
+  const list = db.sessions(); if (!list.length) return '';
+  return `<section class="card"><h2>Último treino</h2>${dayRow(list[list.length - 1])}</section>`;
+}
+
+/** Painel de um treino: abre ao terminar e depois pelo histórico. */
 function viewSummary(id) {
-  const s = db.sessions().find((x) => x.id === id); if (!s) { go('hoje'); return ''; }
+  const all = db.sessions(); const s = all.find((x) => x.id === id); if (!s) { go('historico'); return ''; }
+  const fresh = ui.justDone === id; const pr = db.progress(); const i = all.indexOf(s);
   const prs = s.exercises.filter((e) => {
     const before = db.history(e.exId).filter((h) => h.session.startedAt < s.startedAt);
     return before.length && topKg(e.sets) > Math.max(...before.map((h) => topKg(h.sets)));
   });
-  const pr = db.progress();
-  return `<section class="floor hello"><h1>Treino guardado</h1><p>${pr.done ? 'Você fechou o mês. Que orgulho.' : `${pr.main.length} de ${pr.total} treinos do mês feitos.`}</p>
-    <dl class="tiles"><div><dt>Duração</dt><dd>${Math.max(1, Math.round((s.finishedAt - s.startedAt) / 6e4))} min</dd></div><div><dt>Peso movido</dt><dd>${fmt(volume(s.exercises, EXERCISES), 0)} kg</dd></div><div><dt>Cardio</dt><dd>${s.cardio?.min || 0} min</dd></div></dl></section>
-  ${prs.length ? `<section class="card"><h2>${prs.length === 1 ? 'Recorde novo' : 'Recordes novos'}</h2><ul class="plain">${prs.map((e) => `<li><b>${esc(EXERCISES[e.exId]?.name)}</b>: ${fmt(topKg(e.sets))} kg</li>`).join('')}</ul></section>` : ''}
+  const name = (e) => esc(EXERCISES[e.exId]?.name || e.exId); const mult = (e) => EXERCISES[e.exId]?.mult || 1;
+  const sets = s.exercises.reduce((n, e) => n + e.sets.length, 0); const total = vol(s);
+  const same = all.slice(0, i).filter((x) => x.dayId === s.dayId && x.programId === s.programId && vol(x) > 0).pop();
+  const diff = same && total ? Math.round(((total - vol(same)) / vol(same)) * 100) : null;
+  const amounts = s.exercises.map((e) => ({ e, kg: e.sets.reduce((v, x) => v + x.kg * x.reps, 0) * mult(e), reps: e.sets.reduce((v, x) => v + x.reps, 0) }));
+  const top = Math.max(...amounts.map((x) => x.kg), 1);
+  const trend = all.slice(Math.max(0, i - 6), i + 1).filter((x) => vol(x) > 0);
+  const hero = fresh
+    ? `<section class="floor party">${mascot('joinha', 'joinha', 'Mascote sorrindo e fazendo joinha')}<h1>${pr.done ? 'Você fechou o mês!' : prs.length ? 'Recorde! Mandou muito!' : 'Treino concluído!'}</h1><p>${db.settings().name ? `Parabéns, ${esc(db.settings().name)}. ` : ''}Está tudo salvo.${pr.done ? '' : ` ${pr.main.length} de ${pr.total} treinos do mês feitos.`}</p>`
+    : `<button class="txt back" data-act="nav" data-to="historico">Voltar para o histórico</button><section class="floor"><p class="kicker">${longDay(s.startedAt)}</p><h1>Treino ${esc(s.dayId)}</h1>`;
+  return `${hero}
+    <dl class="tiles four"><div><dt>Peso movido</dt><dd>${fmt(total, 0)} kg</dd></div><div><dt>Séries</dt><dd>${sets}</dd></div><div><dt>Duração</dt><dd>${mins(s)} min</dd></div><div><dt>Cardio</dt><dd>${s.cardio?.min || 0} min</dd></div></dl>
+    ${diff === null || (fresh && diff < 0) ? '' : `<p>${diff > 0 ? `${diff}% a mais` : diff < 0 ? `${-diff}% a menos` : 'O mesmo peso'} que o Treino ${esc(s.dayId)} anterior, de ${dm(same.startedAt)}.</p>`}</section>
+  ${prs.length ? `<section class="card"><h2>${prs.length === 1 ? 'Recorde novo' : 'Recordes novos'}</h2><ul class="plain">${prs.map((e) => `<li><b>${name(e)}</b>: ${fmt(topKg(e.sets))} kg</li>`).join('')}</ul></section>` : ''}
+  ${s.exercises.length ? `<section class="card"><h2>Peso em cada série</h2><p class="mut">Em kg. A cor mostra como você sentiu.</p>${legend()}
+    <ul class="setcharts">${s.exercises.map((e) => `<li><div><b>${name(e)}</b><small>${e.sets.map((x) => fmt(x.reps)).join(' · ')} repetições</small>${e.note ? `<small>Nota: ${esc(e.note)}</small>` : ''}</div>${setBars(e.sets)}</li>`).join('')}</ul></section>
+  <section class="card"><h2>Quantidade por exercício</h2><p class="mut">Peso vezes repetições, somando todas as séries.</p>
+    <ul class="mbars wide">${amounts.map((x) => `<li><span>${name(x.e)}<small>${x.reps} repetições</small></span><span class="track"><i style="width:${(x.kg / top) * 100}%"></i></span><b>${fmt(x.kg, 0)}<small> kg</small></b></li>`).join('')}</ul></section>` : ''}
+  ${trend.length > 1 ? `<section class="card"><h2>Este treino e os anteriores</h2><p class="mut">Peso movido em cada dia, em kg. Toque em uma coluna para ver o valor.</p>${columns(trend.map((x) => ({ label: dm(x.startedAt), y: vol(x), on: x.id === id, tip: `${dm(x.startedAt)}, Treino ${x.dayId}: ${fmt(vol(x), 0)} kg` })))}</section>` : ''}
   ${muscleCard('O que você treinou', [s])}
-  <section class="card"><h2>Combinado para a próxima</h2><ul class="exlist">${s.exercises.map((e) => `<li><div><b>${esc(EXERCISES[e.exId]?.name)}</b><small>hoje: ${fmt(topKg(e.sets))} kg</small></div><div class="kg"><b>${fmt(e.next.kg)} kg</b><small>${e.next.by === 'eu' ? 'escolha sua' : 'sugestão'}</small></div></li>`).join('') || '<li>Hoje foi só cardio.</li>'}</ul></section>
-  <button class="btn big" data-act="nav" data-to="${pr.done ? 'progresso' : 'hoje'}">${pr.done ? 'Ver fechamento do mês' : 'Pronto'}</button>`;
+  ${s.cardio || s.note ? `<section class="card">${s.cardio ? `<h2>Cardio</h2><p>${esc(s.cardio.type)}, ${fmt(s.cardio.min)} minutos.</p>` : ''}${s.note ? `<h2>Sua observação</h2><p>${esc(s.note)}</p>` : ''}</section>` : ''}
+  ${s.exercises.length ? `<section class="card"><h2>Combinado para a próxima</h2><ul class="exlist">${s.exercises.map((e) => `<li><div><b>${name(e)}</b><small>neste dia: ${fmt(topKg(e.sets))} kg</small></div><div class="kg"><b>${fmt(e.next?.kg ?? topKg(e.sets))} kg</b><small>${e.next?.by === 'eu' ? 'escolha sua' : 'sugestão'}</small></div></li>`).join('')}</ul></section>` : ''}
+  ${fresh ? `<button class="btn big" data-act="nav" data-to="${pr.done ? 'progresso' : 'hoje'}">${pr.done ? 'Ver fechamento do mês' : 'Pronto'}</button>` : `<button class="btn ghost danger" data-act="del-session" data-id="${esc(s.id)}">Apagar este treino</button>`}`;
 }
 
 function viewProgress() {
@@ -318,12 +379,25 @@ function viewProgress() {
   ${weightCard}`;
 }
 
+/** Calendário do mês: dia treinado vira uma anilha que abre o painel. */
+function calendar(list) {
+  const base = ui.cal ? new Date(ui.cal[0], ui.cal[1], 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const y = base.getFullYear(); const m = base.getMonth(); const n = new Date(y, m + 1, 0).getDate(); const today = db.isoDay();
+  const by = {}; list.forEach((s) => { (by[db.isoDay(new Date(s.startedAt))] ||= []).push(s); });
+  const cells = Array.from({ length: n }, (_, k) => {
+    const iso = db.isoDay(new Date(y, m, k + 1)); const s = by[iso]?.[0];
+    return s ? `<button class="on ${iso === today ? 'today' : ''}" data-act="nav" data-to="resumo/${esc(s.id)}" aria-label="Dia ${k + 1}, Treino ${esc(s.dayId)}. Abrir painel"><b>${k + 1}</b><small>${esc(s.dayId)}</small></button>` : `<span class="${iso === today ? 'today' : ''}">${k + 1}</span>`;
+  });
+  const count = list.filter((s) => { const d = new Date(s.startedAt); return d.getFullYear() === y && d.getMonth() === m; }).length;
+  const now = new Date(); const last = y === now.getFullYear() && m === now.getMonth(); const title = base.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  return `<section class="card"><div class="calhead"><button data-act="cal" data-d="-1" aria-label="Mês anterior">‹</button><h2>${title[0].toUpperCase() + title.slice(1)}</h2><button data-act="cal" data-d="1" aria-label="Próximo mês" ${last ? 'disabled' : ''}>›</button></div>
+    <div class="cal">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((x) => `<em aria-hidden="true">${x}</em>`).join('')}${'<i></i>'.repeat(base.getDay())}${cells.join('')}</div>
+    <p class="mut">${count ? `${plural(count, 'treino', 'treinos')} neste mês. Toque em um dia para ver o painel.` : 'Nenhum treino neste mês.'}</p></section>`;
+}
+
 function viewHistory() {
   const list = db.sessions().reverse();
-  return `<h1 class="page">Histórico</h1>${list.length ? list.map((s) => `<details class="card hist"><summary><b>Treino ${esc(s.dayId)}</b><span>${new Date(s.startedAt).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })}</span></summary>
-    ${s.exercises.map((e) => `<div class="hx"><b>${esc(EXERCISES[e.exId]?.name || e.exId)}</b><ul class="hs">${e.sets.map((x) => `<li><i class="sw ${esc(x.feel)}"></i>${fmt(x.kg)}×${fmt(x.reps)}<span class="vh"> ${esc(FEEL[x.feel]?.short)}</span></li>`).join('')}</ul>${e.note ? `<small>${esc(e.note)}</small>` : ''}</div>`).join('')}
-    ${s.cardio ? `<p>Cardio: ${esc(s.cardio.type)}, ${fmt(s.cardio.min)} min</p>` : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}
-    <button class="txt danger" data-act="del-session" data-id="${esc(s.id)}">Apagar este treino</button></details>`).join('') : '<section class="card"><p>Os treinos que você salvar aparecem aqui, série por série.</p></section>'}`;
+  return `<h1 class="page">Histórico</h1>${list.length ? `${calendar(list)}<section class="card"><h2>Todos os treinos</h2><div class="days">${list.map(dayRow).join('')}</div></section>` : `<section class="card empty">${mascot('inicio', 'oi')}<p>Cada treino que você terminar fica guardado aqui, com um painel do dia.</p></section>`}`;
 }
 
 function cloudLine() {
@@ -392,7 +466,7 @@ function render(top = false) {
   tabs.innerHTML = [['hoje', 'Hoje'], ['progresso', 'Progresso'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']]
     .map(([k, t]) => `<a href="#/${k}" ${k === name ? 'aria-current="page"' : ''}>${svg(k)}<span>${t}</span></a>`).join('');
   document.body.classList.toggle('in-session', inSession && !fresh);
-  bindCharts(app); animate(document); tick();
+  bindCharts(app); animate(document); tick(); if (inSession && D()) paintProgress(D());
   if (inSession) $('.steps .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   if (top) scrollTo(0, 0);
   keepAwake(inSession);
@@ -434,6 +508,16 @@ function tick() {
 }
 setInterval(tick, 250);
 
+function cheer() {
+  navigator.vibrate?.([60, 40, 60, 40, 140]);
+  if (db.settings().sound === false || !audio) return;
+  [523, 659, 784, 1046].forEach((hz, i) => {
+    const o = audio.createOscillator(); const g = audio.createGain(); const at = audio.currentTime + i * 0.12; const len = i === 3 ? 0.45 : 0.14;
+    o.type = 'triangle'; o.frequency.value = hz; g.gain.setValueAtTime(0.22, at); g.gain.exponentialRampToValueAtTime(0.001, at + len);
+    o.connect(g).connect(audio.destination); o.start(at); o.stop(at + len);
+  });
+}
+
 function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const box = document.createElement('div'); box.className = 'drop'; box.setAttribute('aria-hidden', 'true');
@@ -472,6 +556,7 @@ const acts = {
   nav: (b) => go(b.dataset.to),
   close: () => sheet.close(),
   how: (b) => howSheet(b.dataset.id),
+  cal: (b) => { const n = new Date(); const [y, m] = ui.cal || [n.getFullYear(), n.getMonth()]; const d = new Date(y, m + Number(b.dataset.d), 1); ui.cal = [d.getFullYear(), d.getMonth()]; render(); },
   confirm: () => { sheet.close(); ui.confirm?.(); ui.confirm = null; },
   tip: (b) => toast(b.dataset.tip),
   'pick-day': (b) => { ui.day = b.dataset.day; render(); },
@@ -517,7 +602,7 @@ const acts = {
   'ex-sel': (b) => { ui.exSel = b.dataset.id; const y = scrollY; render(); scrollTo(0, y); },
   report: () => { const pr = db.progress(); copy(reportText({ ...pr, prog: db.program(), profile: db.settings(), weights: db.weights() }), 'Relatório copiado. Agora é só colar na conversa.'); },
   'use-program': (b) => { db.saveSettings({ programId: b.dataset.id }); ui.day = null; render(true); },
-  'del-session': (b) => ask('Apagar este treino?', 'Ele sai do histórico, dos gráficos e das sugestões.', 'Apagar', () => { db.remove(b.dataset.id); render(); }),
+  'del-session': (b) => ask('Apagar este treino?', 'Ele sai do histórico, dos gráficos e das sugestões.', 'Apagar', () => { db.remove(b.dataset.id); go('historico'); }),
   export: () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([db.exportData()], { type: 'application/json' }));
     a.download = `anilha-backup-${db.isoDay()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -576,7 +661,7 @@ document.addEventListener('submit', async (ev) => {
   }
 });
 
-addEventListener('hashchange', () => { ui.fbMsg = null; render(true); });
+addEventListener('hashchange', () => { ui.fbMsg = null; if (route() !== `resumo/${ui.justDone}`) ui.justDone = null; render(true); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(route() === 'treino'); cloud.syncSoon(); } });
 addEventListener('online', () => cloud.syncSoon());
 db.onChange(() => cloud.syncSoon());

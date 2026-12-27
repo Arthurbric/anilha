@@ -10,6 +10,8 @@ Funciona no celular, sem internet e sem instalar nada de loja.
 - **Mapa do corpo.** Mostra os músculos de cada exercício e, no painel, quantas séries cada um recebeu.
 - **Depois de cada série** você toca em Leve demais, Bom, Muito bom ou Pesado demais. O peso da próxima já vem ajustado.
 - **No fim do exercício** o aplicativo sugere subir, manter ou descer na próxima vez. Você aceita ou escolhe outro peso.
+- **Barra de progresso.** Enche a cada série e etapa, com o mascote andando junto.
+- **Ao terminar**, o treino é salvo e abre o painel do dia: peso de cada série, quantidade por exercício e comparação com os anteriores. Depois ele fica no calendário do Histórico.
 - **No treino seguinte** aparecem os pesos anteriores, o combinado e a sua nota.
 - **Com 8 treinos principais ou 28 dias** o painel vira o fechamento do mês, com um relatório para copiar e pedir o próximo treino a um assistente de IA.
 
@@ -69,6 +71,7 @@ node --test 'tests/*.mjs'
 | `js/report.js`, `js/charts.js` | Painel e relatório |
 | `js/figures.js` | Bonecos vetoriais animados |
 | `js/bodymap.js` | Mapa dos músculos, de frente e de costas |
+| `js/mascot.js` | Mascote |
 | `js/app.js` | Telas |
 
 Ao criar um arquivo novo, inclua-o na lista `SHELL` de `sw.js` para ele abrir sem internet.

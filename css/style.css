@@ -261,3 +261,69 @@ details .how + p + a { display: inline-block; margin-top: 10px; }
 .mbars .track i { display: block; height: 14px; border-radius: 0 4px 4px 0; background: #e8622a; }
 .mbars b { font: 700 20px/1 var(--num); text-align: right; }
 .tiles:not(.four) dd { font-size: 29px; white-space: nowrap; }
+
+/* barra de progresso do treino */
+.prog { position: sticky; top: 0; z-index: 4; background: var(--bg); margin: 0 -14px; padding: calc(6px + env(safe-area-inset-top, 0px)) 14px 12px; }
+.ptxt { display: flex; align-items: baseline; gap: 8px; font-size: 15px; color: var(--mut); }
+.ptxt b { font: 700 26px/1 var(--num); color: var(--ink); min-width: 48px; }
+.ptxt span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+.ptrack { position: relative; display: flex; gap: 3px; margin: 13px 15px 5px; }
+.ptrack > span { height: 14px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.ptrack > span:first-child { border-radius: 8px 4px 4px 8px; } .ptrack > span:nth-last-child(2) { border-radius: 4px 8px 8px 4px; }
+.ptrack i { display: block; height: 100%; background: #ff7a3d; transform-origin: left; transition: transform .7s cubic-bezier(.3, .8, .3, 1); }
+.ptrack .full i { background: #e8622a; }
+.pface { position: absolute; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; transition: left .7s cubic-bezier(.3, .8, .3, 1); filter: drop-shadow(0 1px 2px #0006); }
+.pface svg { display: block; width: 100%; height: 100%; }
+.pface.hop svg { animation: hop .7s; }
+@keyframes hop { 30% { transform: translateY(-9px) rotate(14deg) scale(1.15); } 60% { transform: translateY(0) rotate(-6deg); } }
+
+/* mascote */
+.mascot { display: block; width: 100%; height: auto; overflow: visible; }
+.m-all { animation: bob 1.6s ease-in-out infinite; transform-origin: 100px 192px; }
+.m-eyes { animation: blink 3.8s infinite; transform-origin: 100px 91px; }
+.m-thumb { animation: thumb 1.6s ease-in-out infinite; transform-origin: 152px 112px; }
+.m-wave { animation: wave 1.1s ease-in-out infinite; transform-origin: 152px 112px; }
+@keyframes bob { 50% { transform: scale(1.03, .97); } }
+@keyframes blink { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(.1); } }
+@keyframes thumb { 50% { transform: rotate(-7deg) translateY(-3px); } }
+@keyframes wave { 50% { transform: rotate(13deg); } }
+.praise { grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; }
+.praise > div { display: grid; gap: 4px; } .praise .btn { margin-top: 8px; }
+.praise .mascot { animation: pop .5s cubic-bezier(.2, 1.5, .4, 1); }
+.party { text-align: center; } .party .tiles { text-align: left; margin-top: 8px; }
+.party .mascot { width: 230px; margin: 0 auto; animation: jump .9s cubic-bezier(.2, 1.3, .4, 1); }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+@keyframes jump { from { transform: translateY(160px) scale(.5); opacity: 0; } 60% { transform: translateY(-16px) scale(1.05); opacity: 1; } }
+.empty .mascot { width: 150px; margin: 0 auto; } .empty { text-align: center; }
+
+/* painel do dia, histórico e calendário */
+.grow { flex: 1; min-width: 0; }
+.dayrow { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; text-align: left; padding: 8px 0; min-height: 62px; }
+.dayrow b { font-weight: 600; } .dayrow small { display: block; line-height: 1.25; }
+.days .dayrow + .dayrow { border-top: 1px solid var(--line); }
+.date { width: 50px; padding: 5px 0; border-radius: 10px; background: #1d2023; color: #eef0f1; text-align: center; flex: none; }
+.date b { display: block; font: 700 24px/1 var(--num); } .date small { color: #c3cace; font-size: 14px; }
+.go { font-size: 28px; color: var(--mut); line-height: 1; }
+.calhead { display: flex; justify-content: space-between; align-items: center; }
+.calhead button { border: 0; background: none; font-size: 32px; line-height: 1; width: 48px; height: 44px; } .calhead button:disabled { opacity: .25; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.cal em { font-style: normal; font-size: 14px; color: var(--mut); }
+.cal span, .cal button { aspect-ratio: 1; display: grid; place-content: center; border: 0; padding: 0; border-radius: 50%; background: none; font-size: 16px; }
+.cal .on { background: #ff7a3d; color: #1d1108; box-shadow: inset 0 0 0 4px #e8622a; line-height: 1; }
+.cal .on b { font: 700 18px/1 var(--num); } .cal .on small { color: inherit; font-size: 13px; font-weight: 600; line-height: 1; }
+.cal .today { outline: 2px solid var(--ink); outline-offset: 1px; }
+.setcharts { list-style: none; padding: 0; }
+.setcharts li { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 10px; align-items: end; padding: 12px 0; border-top: 1px solid var(--line); }
+.setcharts li > div:first-child { align-self: center; } .setcharts b { font-weight: 600; } .setcharts small { display: block; line-height: 1.3; }
+.setbars { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; border-bottom: 1px solid var(--edge); }
+.setbars button { display: grid; justify-items: center; align-content: end; gap: 3px; border: 0; background: none; padding: 0; min-height: 80px; }
+.setbars b { font: 600 17px/1 var(--num); }
+.setbars .sw { width: 22px; border-radius: 4px 4px 0 0; }
+.mbars.wide li { grid-template-columns: 124px minmax(0, 1fr) 72px; } .mbars.wide small { font-size: 14px; } .mbars.wide li > span small { display: block; line-height: 1.2; }
+.cols { display: flex; align-items: end; gap: 6px; }
+.cols button { flex: 1; min-width: 0; border: 0; background: none; padding: 0; display: grid; justify-items: center; align-content: end; min-height: 150px; }
+.cols b { font: 700 19px/1.2 var(--num); white-space: nowrap; }
+.cols i { width: min(24px, 80%); border-radius: 4px 4px 0 0; background: var(--edge); }
+.cols .on i { background: #e8622a; }
+.cols small { border-top: 1px solid var(--edge); width: calc(100% + 6px); padding-top: 4px; font-size: 14px; }
+@media (max-width: 359px) { .setcharts li { grid-template-columns: minmax(0, 1fr); } .mbars.wide li { grid-template-columns: 96px minmax(0, 1fr) 64px; } }
