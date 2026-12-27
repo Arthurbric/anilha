@@ -21,3 +21,11 @@ test('cotovelos e joelhos nunca dobram para o lado errado', () => {
 test('os desenhos não têm números inválidos', () => {
   for (const id of [...Object.keys(EXERCISES), ...CARDIO]) for (const t of [0, 0.3, 0.7, 1]) assert.doesNotMatch(figure(id, { t, crop: true }), /NaN|undefined|Infinity/, id);
 });
+
+test('mapa: séries principais por músculo, ajuda conta meia', async () => {
+  const { setsByMuscle, exerciseMap } = await import('../js/bodymap.js');
+  const sets = Array.from({ length: 5 }, () => ({ kg: 10, reps: 12, feel: 'bom' }));
+  const by = Object.fromEntries(setsByMuscle([{ exercises: [{ exId: 'puxada', sets }, { exId: 'rosca-direta', sets }] }], 2).map((r) => [r.id, r.sets]));
+  assert.deepEqual(by, { lats: 3, biceps: 4.5, forearm: 1.5 });
+  for (const id of Object.keys(EXERCISES)) assert.match(exerciseMap(id), /#ff7a3d/, id); // todo músculo principal existe no mapa
+});

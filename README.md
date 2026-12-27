@@ -7,6 +7,7 @@ Funciona no celular, sem internet e sem instalar nada de loja.
 
 - **5 séries por exercício.** As duas primeiras aquecem (60% e 80% da carga), as três últimas valem.
 - **Boneco animado em cada exercício.** Mostra o movimento no ritmo certo e pinta de laranja o músculo que trabalha.
+- **Mapa do corpo.** Mostra os músculos de cada exercício e, no painel, quantas séries cada um recebeu.
 - **Depois de cada série** você toca em Leve demais, Bom, Muito bom ou Pesado demais. O peso da próxima já vem ajustado.
 - **No fim do exercício** o aplicativo sugere subir, manter ou descer na próxima vez. Você aceita ou escolhe outro peso.
 - **No treino seguinte** aparecem os pesos anteriores, o combinado e a sua nota.
@@ -67,6 +68,7 @@ node --test 'tests/*.mjs'
 | `js/sync.js` | Cópia no Firebase |
 | `js/report.js`, `js/charts.js` | Painel e relatório |
 | `js/figures.js` | Bonecos vetoriais animados |
+| `js/bodymap.js` | Mapa dos músculos, de frente e de costas |
 | `js/app.js` | Telas |
 
 Ao criar um arquivo novo, inclua-o na lista `SHELL` de `sw.js` para ele abrir sem internet.

@@ -4,6 +4,7 @@ import * as db from './store.js';
 import * as cloud from './sync.js';
 import { esc, line, spark, feelBars, legend, table, bindCharts } from './charts.js';
 import { figure, muscles, animate } from './figures.js';
+import { exerciseMap, monthMap, setsByMuscle, SCALE } from './bodymap.js';
 import { stats, insights, reportText } from './report.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -52,14 +53,24 @@ const feelButtons = (act, sel) => `<div class="feels">${FEELS.map((k) => `
   <button type="button" class="feel ${sel === k ? 'on' : ''}" data-act="${act}" data-feel="${k}" ${sel ? `aria-pressed="${sel === k}"` : ''}><i class="sw ${k}"></i><span><b>${FEEL[k].label}</b><small>${FEEL[k].hint}</small></span></button>`).join('')}</div>`;
 
 const thumb = (id) => `<button class="thumb" data-act="how" data-id="${esc(id)}" aria-label="Ver como fazer ${esc(EXERCISES[id]?.name)}">${figure(id, { crop: true })}</button>`;
-const frames = (id) => `<div class="frames"><figure>${figure(id, { t: 0, crop: true })}<figcaption>1. Início</figcaption></figure><figure>${figure(id, { t: 1, crop: true })}<figcaption>2. Contração</figcaption></figure></div>`;
+const frames = (id) => `<div class="frames"><figure>${figure(id, { t: 0, crop: true, path: true })}<figcaption>1. Início</figcaption></figure><figure>${figure(id, { t: 1, crop: true })}<figcaption>2. Contração</figcaption></figure></div>`;
 const howList = (ex) => `<ol class="how">${ex.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol><p><b>Evite:</b> ${esc(ex.avoid)}</p>
     <a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(`${ex.name} ${ex.gear} execução correta`)}">Ver vídeos no YouTube</a>`;
 function howSheet(id) {
   const ex = EXERCISES[id]; const m = muscles(id);
-  openSheet(`<h2>${esc(ex.name)}</h2><div class="stage">${figure(id, { live: true })}</div>
+  openSheet(`<h2>${esc(ex.name)}</h2><div class="stage">${figure(id, { live: true, path: true })}</div>
     <ul class="legend"><li><i class="dotm hot"></i>Trabalha: ${m.hot.join(' e ')}</li>${m.warm.length ? `<li><i class="dotm warm"></i>Ajuda: ${m.warm.join(' e ')}</li>` : ''}</ul>
-    <p class="mut">Siga o ritmo do boneco: 1 segundo na força, 2 na volta.</p>${howList(ex)}<button class="btn" data-act="close">Fechar</button>`);
+    <p class="mut">Siga o ritmo do boneco: 1 segundo na força, 2 na volta. A linha pontilhada mostra o caminho.</p>${howList(ex)}<div class="stage map">${exerciseMap(id)}</div><button class="btn" data-act="close">Fechar</button>`);
+}
+
+/** Mapa do corpo e barras com as séries principais de cada músculo. */
+function muscleCard(title, list) {
+  const rows = setsByMuscle(list, WARM); if (!rows.length) return '';
+  const max = rows[0].sets;
+  return `<section class="card"><h2>${title}</h2><div class="stage map">${monthMap(rows)}</div>
+    <p class="scale mut">Menos séries ${SCALE.map((c) => `<i style="background:${c}"></i>`).join('')} mais séries</p>
+    <ul class="mbars">${rows.map((r) => `<li><span>${esc(r.name)}</span><span class="track"><i style="width:${(r.sets / max) * 100}%"></i></span><b>${fmt(r.sets)}</b></li>`).join('')}</ul>
+    <p class="mut">Só as séries principais. Músculo que ajuda conta meia série.</p></section>`;
 }
 
 function toast(msg) {
@@ -276,6 +287,7 @@ function viewSummary(id) {
   return `<section class="floor hello"><h1>Treino guardado</h1><p>${pr.done ? 'Você fechou o mês. Que orgulho.' : `${pr.main.length} de ${pr.total} treinos do mês feitos.`}</p>
     <dl class="tiles"><div><dt>Duração</dt><dd>${Math.max(1, Math.round((s.finishedAt - s.startedAt) / 6e4))} min</dd></div><div><dt>Peso movido</dt><dd>${fmt(volume(s.exercises, EXERCISES), 0)} kg</dd></div><div><dt>Cardio</dt><dd>${s.cardio?.min || 0} min</dd></div></dl></section>
   ${prs.length ? `<section class="card"><h2>${prs.length === 1 ? 'Recorde novo' : 'Recordes novos'}</h2><ul class="plain">${prs.map((e) => `<li><b>${esc(EXERCISES[e.exId]?.name)}</b>: ${fmt(topKg(e.sets))} kg</li>`).join('')}</ul></section>` : ''}
+  ${muscleCard('O que você treinou', [s])}
   <section class="card"><h2>Combinado para a próxima</h2><ul class="exlist">${s.exercises.map((e) => `<li><div><b>${esc(EXERCISES[e.exId]?.name)}</b><small>hoje: ${fmt(topKg(e.sets))} kg</small></div><div class="kg"><b>${fmt(e.next.kg)} kg</b><small>${e.next.by === 'eu' ? 'escolha sua' : 'sugestão'}</small></div></li>`).join('') || '<li>Hoje foi só cardio.</li>'}</ul></section>
   <button class="btn big" data-act="nav" data-to="${pr.done ? 'progresso' : 'hoje'}">${pr.done ? 'Ver fechamento do mês' : 'Pronto'}</button>`;
 }
@@ -301,6 +313,7 @@ function viewProgress() {
   ${sel ? `<section class="card"><h2>Carga por exercício</h2><p class="mut">Maior peso nas séries principais. Toque para abrir o gráfico.</p>
     <ul class="exrows">${st.exercises.map((e) => `<li><button data-act="ex-sel" data-id="${e.id}" class="${e.id === sel.id ? 'on' : ''}" aria-expanded="${e.id === sel.id}"><span><b>${esc(e.name)}</b><small>${e.points.length > 1 ? `${fmt(e.first)} → ${fmt(e.last)} kg` : `${fmt(e.last)} kg, 1 treino`}</small></span>${spark(e.points.map((p) => p.kg))}<em>${e.points.length > 1 ? `${e.gain > 0 ? '+' : ''}${fmt(e.gain)}` : ''}</em></button>
       ${e.id === sel.id ? `<div class="open">${line(e.points.map((p) => ({ label: dm(p.date), y: p.kg })), { title: e.name })}${table(['Data', 'kg', 'Séries'], e.points.map((p) => [dm(p.date), fmt(p.kg), p.entry.sets.map((s) => `${fmt(s.kg)}×${s.reps}`).join(', ')]))}</div>` : ''}</li>`).join('')}</ul></section>
+  ${muscleCard('Músculos mais treinados', list)}
   <section class="card"><h2>Como as séries foram sentidas</h2>${legend()}${feelBars(wk.map(([k, counts]) => ({ label: `Sem. ${k}`, counts })))}${table(['Semana', ...FEELS.map((f) => FEEL[f].label)], wk.map(([k, c]) => [k, ...FEELS.map((f) => c[f])]))}</section>` : ''}
   ${weightCard}`;
 }
