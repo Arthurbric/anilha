@@ -1,5 +1,5 @@
 // Faz o aplicativo abrir sem internet. Com internet, busca sempre a versão mais nova.
-const CACHE = 'anilha-v4';
+const CACHE = 'anilha-v5';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/coach.js', 'js/programs.js', 'js/store.js', 'js/charts.js', 'js/report.js', 'js/figures.js', 'js/bodymap.js', 'js/mascot.js', 'js/sync.js', 'js/firebase-config.js',
