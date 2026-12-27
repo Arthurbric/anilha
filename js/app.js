@@ -3,6 +3,7 @@ import { SETS, WARM, RAMP, REST, FEEL, fmt, roundTo, nextSet, workingWeight, opt
 import * as db from './store.js';
 import * as cloud from './sync.js';
 import { esc, line, spark, feelBars, legend, table, bindCharts } from './charts.js';
+import { figure, muscles, animate } from './figures.js';
 import { stats, insights, reportText } from './report.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -50,12 +51,23 @@ function barbell(sets, planned, current, tappable) {
 const feelButtons = (act, sel) => `<div class="feels">${FEELS.map((k) => `
   <button type="button" class="feel ${sel === k ? 'on' : ''}" data-act="${act}" data-feel="${k}" ${sel ? `aria-pressed="${sel === k}"` : ''}><i class="sw ${k}"></i><span><b>${FEEL[k].label}</b><small>${FEEL[k].hint}</small></span></button>`).join('')}</div>`;
 
+const thumb = (id) => `<button class="thumb" data-act="how" data-id="${esc(id)}" aria-label="Ver como fazer ${esc(EXERCISES[id]?.name)}">${figure(id, { crop: true })}</button>`;
+const frames = (id) => `<div class="frames"><figure>${figure(id, { t: 0, crop: true })}<figcaption>1. Início</figcaption></figure><figure>${figure(id, { t: 1, crop: true })}<figcaption>2. Contração</figcaption></figure></div>`;
+const howList = (ex) => `<ol class="how">${ex.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol><p><b>Evite:</b> ${esc(ex.avoid)}</p>
+    <a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(`${ex.name} ${ex.gear} execução correta`)}">Ver vídeos no YouTube</a>`;
+function howSheet(id) {
+  const ex = EXERCISES[id]; const m = muscles(id);
+  openSheet(`<h2>${esc(ex.name)}</h2><div class="stage">${figure(id, { live: true })}</div>
+    <ul class="legend"><li><i class="dotm hot"></i>Trabalha: ${m.hot.join(' e ')}</li>${m.warm.length ? `<li><i class="dotm warm"></i>Ajuda: ${m.warm.join(' e ')}</li>` : ''}</ul>
+    <p class="mut">Siga o ritmo do boneco: 1 segundo na força, 2 na volta.</p>${howList(ex)}<button class="btn" data-act="close">Fechar</button>`);
+}
+
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3200);
 }
 
-function openSheet(html) { sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); }
+function openSheet(html) { sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; animate(document); }
 function ask(title, body, yes, fn, danger = true) {
   ui.confirm = fn;
   openSheet(`<h2>${title}</h2><p>${body}</p><div class="row"><button class="btn ghost" data-act="close">Voltar</button><button class="btn ${danger ? 'danger' : ''}" data-act="confirm">${yes}</button></div>`);
@@ -130,7 +142,7 @@ function viewSession() {
 
 function viewWarm(d, day) {
   const w = db.program(d.programId).weeks[d.week - 1];
-  return `<section class="floor"><h1>Aquecer</h1><p>5 minutos para soltar o corpo antes do peso.</p></section>
+  return `<section class="floor side"><div><h1>Aquecer</h1><p>5 minutos para soltar o corpo antes do peso.</p></div>${figure('Esteira inclinada', { live: true, crop: true })}</section>
   <section class="card"><ol class="how"><li>3 minutos de esteira ou bicicleta, bem leve.</li><li>10 círculos grandes com cada braço.</li><li>10 agachamentos sem peso, no seu ritmo.</li></ol></section>
   <section class="card"><h2>Semana ${d.week}: ${esc(w.name)}</h2><p>${plural(w.reps, 'repetição', 'repetições')} por série. ${esc(w.tip)}</p></section>
   <button class="btn big" data-act="warm-ok">Aquecido, vamos lá</button>`;
@@ -141,15 +153,17 @@ function viewExercise(d, e) {
   const f = done ? null : currentForm(d, e); const n = e.sets.length;
   const swap = dayOf(d).slots[e.slot].length > 1 && !n;
   const last = p.last ? `<p class="lastline"><b>Último treino (${dm(p.last.session.startedAt)}):</b> ${p.last.sets.map((s) => fmt(s.kg)).join(' · ')} kg.${p.next ? ` Combinado para hoje: <b>${fmt(p.next.kg)} kg</b>.` : ''}</p>` : '';
-  return `<section class="floor ex"><p class="kicker">${esc(ex.muscle)} · ${esc(ex.gear)}</p><h1>${esc(ex.name)}</h1>
+  // Na primeira vez o boneco aparece grande; depois fica ao lado do nome para o registro caber na tela.
+  const big = e.first && !n;
+  return `<section class="floor ex"><div class="${big ? 'bigfig' : 'side'}"><div><p class="kicker">${esc(ex.muscle)} · ${esc(ex.gear)}</p><h1>${esc(ex.name)}</h1></div>
+    <button class="figbtn" data-act="how" data-id="${e.exId}" aria-label="Ver como fazer ${esc(ex.name)}">${figure(e.exId, { live: true, crop: !big })}<small>${big ? 'Toque para ver como fazer' : 'Ver maior'}</small></button></div>
     ${barbell(e.sets, plannedSets(d, e, f), done ? -1 : n, true)}</section>
   ${last}
   ${done ? viewNext(d, e, ex) : `<section class="card set"><div class="sethead"><h2>Série ${n + 1} de ${SETS}</h2><span>${SETNAME[n]}</span></div>
     <p class="why">${esc(f.why)}</p>
     <div class="two">${stepper('kg', f.kg, ex.step, ex.unit, 'Peso (kg)')}${stepper('reps', f.reps, 1, `meta: ${d.reps}`, 'Repetições')}</div>
     <h3>Fez a série? Toque em como foi</h3>${feelButtons('log')}</section>`}
-  <details class="card"><summary>Como fazer</summary><ol class="how">${ex.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol><p><b>Evite:</b> ${esc(ex.avoid)}</p>
-    <a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(`${ex.name} ${ex.gear} execução correta`)}">Ver vídeos no YouTube</a></details>
+  <details class="card"><summary>Como fazer</summary>${frames(e.exId)}${howList(ex)}</details>
   <label class="field">Nota para lembrar<input data-note maxlength="140" value="${esc(e.note)}" placeholder="Ex.: banco no furo 4"></label>
   <div class="row">${swap ? '<button class="btn ghost" data-act="swap">Trocar exercício</button>' : ''}${!done && n ? '<button class="btn ghost" data-act="close-ex">Parar neste exercício</button>' : ''}${!done && !n ? '<button class="btn ghost" data-act="next-step">Pular por enquanto</button>' : ''}</div>`;
 }
@@ -177,6 +191,7 @@ const cardioSec = (c) => c.acc + (c.run ? (Date.now() - c.run) / 1000 : 0);
 function viewCardio(d) {
   const c = d.cardio;
   return `<section class="floor"><h1>Cardio</h1><p>Meta de hoje: ${c.target} minutos, num ritmo em que você ainda consegue conversar.</p>
+    <div class="cardiofig">${figure(c.type, { live: true, t: 0.1 })}</div>
     <div class="timer" id="cardio-time">${clock(cardioSec(c))}</div>
     <button class="btn light" data-act="cardio-run">${c.run ? 'Pausar' : c.acc ? 'Continuar' : 'Iniciar cronômetro'}</button></section>
   <section class="card"><h2>Onde?</h2><div class="chips">${CARDIO.map((t) => `<button data-act="cardio-type" data-t="${t}" class="${c.type === t ? 'on' : ''}" aria-pressed="${c.type === t}">${t}</button>`).join('')}</div>
@@ -236,7 +251,7 @@ function viewHome() {
   const newer = db.newerProgram();
   const arrows = { up: 'sobe', hold: 'mantém', down: 'desce' };
   return `<section class="floor home"><p class="kicker">${name ? `Oi, ${esc(name)}. ` : ''}Semana ${pr.week} de ${prog.weeksTotal}: ${esc(week.name)}</p>
-    <h1>Treino ${esc(day.id)}</h1><p class="lead">${esc(day.name)}</p>
+    <div class="side"><div><h1>Treino ${esc(day.id)}</h1><p class="lead">${esc(day.name)}</p></div>${figure(day.slots[0][0], { live: true, crop: true })}</div>
     <p>Cerca de ${estimateMinutes(day, week)} min · ${plural(day.slots.length, 'exercício', 'exercícios')} · ${SETS} séries de ${week.reps}</p>
     ${d ? `<button class="btn light big" data-act="resume">Continuar treino ${esc(d.dayId)} de ${dm(d.startedAt)}</button>` : `<button class="btn light big" data-act="start" data-day="${day.id}">Começar</button>`}
     <div class="month" role="img" aria-label="${pr.main.length} de ${pr.total} treinos do mês">${Array.from({ length: pr.total }, (_, i) => `<i class="${i < pr.main.length ? 'in' : ''}"></i>`).join('')}</div>
@@ -246,8 +261,8 @@ function viewHome() {
   <div class="seg3" role="group" aria-label="Escolher treino">${prog.days.map((x) => `<button data-act="pick-day" data-day="${x.id}" class="${x.id === day.id ? 'on' : ''}" aria-pressed="${x.id === day.id}">${x.main ? `Treino ${x.id}` : 'Bônus'}${x.id === pr.next.id ? '<small>próximo</small>' : `<small>${x.main ? '&nbsp;' : 'se sobrar gás'}</small>`}</button>`).join('')}</div>
   <section class="card"><ul class="exlist">${day.slots.map(([id]) => {
     const ex = EXERCISES[id]; const p = db.planFor(id);
-    return `<li><div><b>${esc(ex.name)}</b><small>${esc(ex.muscle)}</small></div><div class="kg"><b>${fmt(p.kg)} kg</b><small>${p.first ? '1ª vez' : arrows[p.next?.action] || ''}</small></div></li>`;
-  }).join('')}<li><div><b>Cardio</b><small>Leve, no fim</small></div><div class="kg"><b>${week.cardio + (day.cardioExtra || 0)} min</b></div></li></ul></section>
+    return `<li>${thumb(id)}<div class="grow"><b>${esc(ex.name)}</b><small>${esc(ex.muscle)}</small></div><div class="kg"><b>${fmt(p.kg)} kg</b><small>${p.first ? '1ª vez' : arrows[p.next?.action] || ''}</small></div></li>`;
+  }).join('')}<li><span class="thumb">${figure('Bicicleta', { crop: true, t: 0.15 })}</span><div class="grow"><b>Cardio</b><small>Leve, no fim</small></div><div class="kg"><b>${week.cardio + (day.cardioExtra || 0)} min</b></div></li></ul></section>
   ${weighCard()}`;
 }
 
@@ -364,7 +379,7 @@ function render(top = false) {
   tabs.innerHTML = [['hoje', 'Hoje'], ['progresso', 'Progresso'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']]
     .map(([k, t]) => `<a href="#/${k}" ${k === name ? 'aria-current="page"' : ''}>${svg(k)}<span>${t}</span></a>`).join('');
   document.body.classList.toggle('in-session', inSession && !fresh);
-  bindCharts(app); tick();
+  bindCharts(app); animate(document); tick();
   if (inSession) $('.steps .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   if (top) scrollTo(0, 0);
   keepAwake(inSession);
@@ -443,6 +458,7 @@ async function copy(text, ok) {
 const acts = {
   nav: (b) => go(b.dataset.to),
   close: () => sheet.close(),
+  how: (b) => howSheet(b.dataset.id),
   confirm: () => { sheet.close(); ui.confirm?.(); ui.confirm = null; },
   tip: (b) => toast(b.dataset.tip),
   'pick-day': (b) => { ui.day = b.dataset.day; render(); },

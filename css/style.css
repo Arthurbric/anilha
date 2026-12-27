@@ -217,7 +217,7 @@ pre { margin: 0; background: var(--soft); border-radius: 8px; padding: 12px; ove
 .rtxt small { display: block; color: #d3d8dc; }
 .rtxt b { font: 700 38px/1 var(--num); font-variant-numeric: tabular-nums; }
 #rest button { border: 0; background: none; font-weight: 600; min-height: 48px; padding: 0 10px; }
-#sheet { border: 0; border-radius: 18px; padding: 20px; width: min(520px, calc(100% - 24px)); background: var(--card); color: var(--ink); margin: auto auto calc(12px + var(--safe)); max-height: 90dvh; }
+#sheet { border: 0; border-radius: 18px; padding: 20px; width: min(520px, calc(100% - 24px)); background: var(--card); color: var(--ink); margin: auto auto calc(12px + var(--safe)); max-height: 90dvh; overflow-y: auto; }
 #sheet[open] { display: grid; gap: 14px; }
 #sheet::backdrop { background: #000a; }
 #toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -16px); box-shadow: 0 6px 20px #0005; background: var(--btn); color: var(--btn-ink); padding: 12px 16px; border-radius: 10px; width: max-content; max-width: min(480px, calc(100% - 28px)); opacity: 0; pointer-events: none; transition: .2s; z-index: 9; font-weight: 500; }
@@ -227,3 +227,26 @@ pre { margin: 0; background: var(--soft); border-radius: 8px; padding: 12px; ove
 @keyframes fall { to { transform: translateY(calc(100vh + 140px)) rotate(var(--r)); } }
 @media (max-width: 359px) { .feels { grid-template-columns: 1fr; } .stepbox { grid-template-columns: 38px minmax(0, 1fr) 38px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* bonecos */
+.fig { display: block; width: 100%; height: auto; }
+.side { display: grid; grid-template-columns: minmax(0, 1fr) 142px; gap: 8px; align-items: center; }
+.side h1 { font-size: 38px; overflow-wrap: break-word; }
+.home .side h1 { font-size: 54px; white-space: nowrap; }
+.side > div { display: grid; gap: 8px; }
+.figbtn { background: none; border: 0; padding: 0; color: inherit; text-align: center; border-radius: 10px; }
+.figbtn small { font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.bigfig { display: grid; gap: 6px; }
+.bigfig .fig { width: min(100%, 270px); margin: 0 auto; }
+.cardiofig .fig { width: min(100%, 250px); margin: 0 auto; }
+.thumb { flex: none; width: 60px; height: 60px; border: 0; padding: 2px; border-radius: 10px; background: #1d2023; display: grid; place-items: center; overflow: hidden; }
+.exlist .grow { flex: 1; min-width: 0; }
+.stage { background: #1d2023; border-radius: 12px; padding: 6px; }
+.stage .fig { width: min(100%, 380px); margin: 0 auto; }
+.frames { margin: 12px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.frames figure { margin: 0; background: #1d2023; color: #eef0f1; border-radius: 10px; padding: 4px 4px 8px; text-align: center; font-size: 15px; font-weight: 500; }
+.dotm { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.dotm.hot { background: #ff7a3d; } .dotm.warm { background: #ffb58f; box-shadow: inset 0 0 0 1px #0003; }
+@media (prefers-color-scheme: dark) { .thumb, .stage, .frames figure { background: #15181a; } }
+details .how + p, #sheet .how + p { margin-top: 10px; }
+details .how + p + a { display: inline-block; margin-top: 10px; }
